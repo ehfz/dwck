@@ -1,0 +1,8 @@
+dwck
+dwck-test
+*.o
+*-protocol.c
+*-client-protocol.h
+*-server-protocol.h
+config.h
+theme.h
