@@ -171,24 +171,68 @@ test_icons(void)
 	char directory[] = "/tmp/dwck-icon-test-XXXXXX";
 	char svg_path[512];
 	char png_path[512];
+	char local_dir[512];
+	char theme_dir[512];
+	char icon_root[512];
+	char icon_theme_dir[512];
+	char icon_size_dir[512];
+	char actions_dir[512];
+	char themed_icon_path[512];
 	const char *themes[] = { "dwck-test-no-such-theme", NULL };
+	const char *action_themes[] = { "dwck-test-theme", NULL };
 	cairo_surface_t *source;
 	cairo_surface_t *svg;
 	cairo_surface_t *png;
 	cairo_surface_t *uncached;
 	cairo_surface_t *uncached_grid;
+	cairo_surface_t *action_icon;
 	cairo_surface_t *cached;
 	cairo_surface_t *cached_again;
 	struct DwckIconCache cache;
 	char *created_dir;
+	char *old_home = getenv("HOME") ? strdup(getenv("HOME")) : NULL;
 
 	created_dir = mkdtemp(directory);
 	CHECK(created_dir != NULL, "temporary icon directory is created");
 	if (!created_dir) {
+		free(old_home);
 		return;
 	}
 	(void)snprintf(svg_path, sizeof(svg_path), "%s/icon.svg", directory);
 	(void)snprintf(png_path, sizeof(png_path), "%s/icon.png", directory);
+	(void)snprintf(local_dir, sizeof(local_dir), "%s/.local", directory);
+	(void)snprintf(theme_dir, sizeof(theme_dir), "%s/.local/share", directory);
+	(void)snprintf(icon_root, sizeof(icon_root), "%s/.local/share/icons", directory);
+	(void)snprintf(
+		icon_theme_dir,
+		sizeof(icon_theme_dir),
+		"%s/.local/share/icons/dwck-test-theme",
+		directory
+	);
+	(void)snprintf(
+		icon_size_dir,
+		sizeof(icon_size_dir),
+		"%s/.local/share/icons/dwck-test-theme/24x24",
+		directory
+	);
+	(void)snprintf(
+		actions_dir,
+		sizeof(actions_dir),
+		"%s/.local/share/icons/dwck-test-theme/24x24/actions",
+		directory
+	);
+	CHECK(mkdir(local_dir, 0700) == 0, "temporary local data directory is created");
+	CHECK(mkdir(theme_dir, 0700) == 0, "temporary shared data directory is created");
+	CHECK(mkdir(icon_root, 0700) == 0, "temporary icon root is created");
+	CHECK(mkdir(icon_theme_dir, 0700) == 0, "temporary icon theme is created");
+	CHECK(mkdir(icon_size_dir, 0700) == 0, "temporary icon size directory is created");
+	CHECK(mkdir(actions_dir, 0700) == 0, "temporary actions icon directory is created");
+	(void)snprintf(
+		themed_icon_path,
+		sizeof(themed_icon_path),
+		"%s/.local/share/icons/dwck-test-theme/24x24/actions/view-grid.svg",
+		directory
+	);
 	write_text_file(
 		svg_path,
 		"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\">"
@@ -214,6 +258,25 @@ test_icons(void)
 		CHECK(cairo_image_surface_get_height(png) == 2, "PNG height is preserved");
 		cairo_surface_destroy(png);
 	}
+	write_text_file(
+		themed_icon_path,
+		"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\">"
+		"<rect width=\"24\" height=\"24\" fill=\"#dfdfdf\"/></svg>\n"
+	);
+	CHECK(setenv("HOME", directory, 1) == 0, "temporary HOME is selected for icon lookup");
+	action_icon = dwck_icon_resolve(NULL, "view-grid", "App Grid", action_themes, 24);
+	CHECK(action_icon != NULL, "icon resolver searches theme actions directories");
+	if (action_icon) {
+		CHECK(cairo_image_surface_get_width(action_icon) == 24,
+			"actions icon renders at the requested size");
+		cairo_surface_destroy(action_icon);
+	}
+	if (old_home) {
+		CHECK(setenv("HOME", old_home, 1) == 0, "original HOME is restored");
+		free(old_home);
+	} else {
+		CHECK(unsetenv("HOME") == 0, "temporary HOME is removed");
+	}
 
 	uncached = dwck_icon_resolve(NULL, "dwck-no-such-icon", "Sample", themes, 24);
 	CHECK(uncached != NULL, "icon resolution works without a cache");
@@ -236,6 +299,13 @@ test_icons(void)
 
 	(void)unlink(svg_path);
 	(void)unlink(png_path);
+	(void)unlink(themed_icon_path);
+	(void)rmdir(actions_dir);
+	(void)rmdir(icon_size_dir);
+	(void)rmdir(icon_theme_dir);
+	(void)rmdir(icon_root);
+	(void)rmdir(theme_dir);
+	(void)rmdir(local_dir);
 	(void)rmdir(directory);
 }
 

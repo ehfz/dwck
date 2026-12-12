@@ -24,6 +24,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <wayland-client.h>
+#include <wayland-cursor.h>
 
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
@@ -101,6 +102,9 @@ struct DwckState {
 	struct wl_shm *shm;
 	struct wl_seat *seat;
 	struct wl_pointer *pointer;
+	struct wl_cursor_theme *cursor_theme;
+	struct wl_cursor *cursor;
+	struct wl_surface *cursor_surface;
 	struct wl_output *output;
 	struct zwlr_layer_shell_v1 *layer_shell;
 	struct zwlr_foreign_toplevel_manager_v1 *toplevel_mgr;
@@ -808,7 +812,7 @@ rebuild_dock_items(struct DwckState *app, uint64_t t_now, int *out_any_bounce)
 		it->section = DWCK_SECTION_UTILITY;
 		copy_str_bounded(it->app_id, sizeof(it->app_id), "dwck-app-grid");
 		copy_str_bounded(it->label, sizeof(it->label), app_grid_label);
-		copy_str_bounded(it->icon_name, sizeof(it->icon_name), "dwck-app-grid");
+		copy_str_bounded(it->icon_name, sizeof(it->icon_name), "view-grid");
 		it->pinned_cmd = app_grid_cmd;
 		it->bounce_y = eval_item_bounce(app, it->app_id, t_now, out_any_bounce);
 		count++;
@@ -1283,10 +1287,33 @@ pointer_handle_enter(
 	wl_fixed_t sy)
 {
 	struct DwckState *app = data;
-	(void)wl_pointer;
-	(void)serial;
+	struct wl_cursor_image *image;
+	struct wl_buffer *buffer;
+
 	if (surface != app->surface) {
 		return;
+	}
+	if (app->cursor && app->cursor_surface && app->cursor->image_count > 0U) {
+		image = app->cursor->images[0];
+		buffer = wl_cursor_image_get_buffer(image);
+		if (buffer) {
+			wl_pointer_set_cursor(
+				wl_pointer,
+				serial,
+				app->cursor_surface,
+				(int32_t)image->hotspot_x,
+				(int32_t)image->hotspot_y
+			);
+			wl_surface_attach(app->cursor_surface, buffer, 0, 0);
+			wl_surface_damage(
+				app->cursor_surface,
+				0,
+				0,
+				(int32_t)image->width,
+				(int32_t)image->height
+			);
+			wl_surface_commit(app->cursor_surface);
+		}
 	}
 	app->pointer_inside = 1;
 	app->pointer_x = wl_fixed_to_double(sx);
@@ -1947,6 +1974,15 @@ cleanup_app(struct DwckState *app)
 		wl_pointer_destroy(app->pointer);
 		app->pointer = NULL;
 	}
+	if (app->cursor_surface) {
+		wl_surface_destroy(app->cursor_surface);
+		app->cursor_surface = NULL;
+	}
+	if (app->cursor_theme) {
+		wl_cursor_theme_destroy(app->cursor_theme);
+		app->cursor_theme = NULL;
+		app->cursor = NULL;
+	}
 	if (app->seat) {
 		wl_seat_destroy(app->seat);
 		app->seat = NULL;
@@ -2034,6 +2070,17 @@ main(int argc, char **argv)
 		fprintf(stderr, "dwck: compositor missing wl_compositor, wl_shm, or wlr-layer-shell\n");
 		cleanup_app(&app);
 		return 1;
+	}
+
+	app.cursor_theme = wl_cursor_theme_load(NULL, 24, app.shm);
+	if (app.cursor_theme) {
+		app.cursor = wl_cursor_theme_get_cursor(app.cursor_theme, "left_ptr");
+		if (app.cursor) {
+			app.cursor_surface = wl_compositor_create_surface(app.compositor);
+		}
+	}
+	if (!app.cursor_theme || !app.cursor || !app.cursor_surface) {
+		fprintf(stderr, "dwck: unable to load the system left_ptr cursor\n");
 	}
 
 	app.surface_width = app.output_width > 320 ? app.output_width : 1280;

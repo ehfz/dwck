@@ -16,7 +16,7 @@ STRICT_CFLAGS = -std=c99 -D_POSIX_C_SOURCE=200809L \
 OPT_CFLAGS    ?= -O2
 SAN_FLAGS      = -fsanitize=address,undefined,leak -fno-omit-frame-pointer -g -O1
 
-BASE_PKGS      = wayland-client cairo libpng fontconfig
+BASE_PKGS      = wayland-client wayland-cursor cairo libpng fontconfig
 RSVG_CFLAGS   := $(shell $(PKG_CONFIG) --exists librsvg-2.0 && $(PKG_CONFIG) --cflags librsvg-2.0 -DDWCK_HAVE_RSVG_HEADERS=1 || printf '')
 RSVG_LIBS     := $(shell $(PKG_CONFIG) --exists librsvg-2.0 && $(PKG_CONFIG) --libs librsvg-2.0 || printf '%s' '-ldl')
 
